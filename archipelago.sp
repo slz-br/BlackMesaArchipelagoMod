@@ -56,13 +56,12 @@ public Action:ap_connect(client, argc){
 }
 
 void ap_roominfo(char[] command){
-    // JSONObject cmdObj = JSON.Parse(command);
-    // JSONObject version = cmdObj.Get("version");
-    // int major_version = version.GetInt("major");
-    // int minor_version = version.GetInt("minor");
-    // int build = version.GetInt("build");
-    // PrintToServer("Connected to Archipelago server at %s [Version %i.%i.%i], authenticating...", address, major_version, minor_version, build);
-    PrintToServer("Hello, world!")
+    JSONObject cmdObj = JSON.Parse(command);
+    JSONObject version = cmdObj.Get("version");
+    int major_version = version.GetInt("major");
+    int minor_version = version.GetInt("minor");
+    int build = version.GetInt("build");
+    PrintToServer("Connected to Archipelago server at %s [Version %i.%i.%i], authenticating...", address, major_version, minor_version, build);
 }
 
 void ap_printjson(char[] command){
