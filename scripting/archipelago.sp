@@ -1,3 +1,7 @@
+#if defined ARCHIPELAGO
+    #endinput
+#endif
+#define ARCHIPELAGO
 #include <sourcemod>
 #include <websocket>
 #include "archipelago-rcv.sp"
@@ -57,9 +61,9 @@ public void OnPluginStart(){
 }
 
 WebSocket g_apws; // Websocket to connect to the Archipelago Server
-char address[ADDRESS_LENGTH]; // Server address for the websocket
-char slot[SLOT_LENGTH]; // The Archipelago slot name
-char pwd[PWD_LENGTH]; // Archipelago room password
+char address[ADDRESS_LENGTH] = ""; // Server address for the websocket
+char slot[SLOT_LENGTH] = ""; // The Archipelago slot name
+char pwd[PWD_LENGTH] = ""; // Archipelago room password
 
 /**
  * A console command that open a websocket to the client to an Archipelago server.
