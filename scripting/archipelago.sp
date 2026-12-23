@@ -6,8 +6,10 @@
 #define CMD_LENGTH 20 
 #define CMD_COUNT 12 // Amount of Commands that the Archipelago Server sends to the client <https://github.com/ArchipelagoMW/Archipelago/blob/main/docs/network%20protocol.md#server---client>
 #define KEY_LENGTH 20
+#define SAY_LENGTH 120
 
 #pragma semicolon 1
+#pragma dynamic 1048576
 
 public Plugin myinfo = // Plugin Metadata
 {
@@ -24,33 +26,34 @@ Function ap_s2c_callback[CMD_COUNT]; // An array that defines a function for eac
 
 public void OnPluginStart(){
     RegConsoleCmd("ap_connect", ap_connect);
+    RegConsoleCmd("ap_say", ap_say);
     command_map = new StringMap();
 
-    // Mapping the Command names to indexes in ap_s2c_callback
+    // Mapping the Command names to indices in ap_s2c_callback
     command_map.SetValue("RoomInfo"         , 0);
     command_map.SetValue("ConnectionRefused", 1);
     command_map.SetValue("Connected"        , 2);
-    command_map.SetValue("ReceivedItems"    , 3);
-    command_map.SetValue("LocationInfo"     , 4);
-    command_map.SetValue("RoomUpdates"      , 5);
+    // command_map.SetValue("ReceivedItems"    , 3);
+    // command_map.SetValue("LocationInfo"     , 4);
+    // command_map.SetValue("RoomUpdates"      , 5);
     command_map.SetValue("PrintJSON"        , 6);
-    command_map.SetValue("DataPackage"      , 7);
-    command_map.SetValue("Bounced"          , 8);
+    // command_map.SetValue("DataPackage"      , 7);
+    // command_map.SetValue("Bounced"          , 8);
     command_map.SetValue("InvalidPacket"    , 9);
-    command_map.SetValue("Retrieved"        , 10);
-    command_map.SetValue("SetReply"         , 11);
+    // command_map.SetValue("Retrieved"        , 10);
+    // command_map.SetValue("SetReply"         , 11);
 
     // defining a function for each index
     ap_s2c_callback[0]  = ap_s2c_roominfo;
     ap_s2c_callback[1]  = ap_s2c_connrefused;
-    // ap_s2c_callback[2]  = ap_connsuccess;
+    ap_s2c_callback[2]  = ap_s2c_connsuccess;
     // ap_s2c_callback[3]  = ap_receiveditems;
     // ap_s2c_callback[4]  = ap_locationinfo;
     // ap_s2c_callback[5]  = ap_roomupdates;
-    // ap_s2c_callback[6]  = ap_printjson;
+    ap_s2c_callback[6]  = ap_s2c_printjson;
     // ap_s2c_callback[7]  = ap_datapackage;
     // ap_s2c_callback[8]  = ap_bounced;
-    // ap_s2c_callback[9]  = ap_invalidpacket;
+    ap_s2c_callback[9]  = ap_s2c_invalidpacket;
     // ap_s2c_callback[10] = ap_retrieved;
     // ap_s2c_callback[11] = ap_setreply;
 }
@@ -73,7 +76,8 @@ public Action:ap_connect(client, argc){
         ReplyToCommand(client, "[AP] Usage: ap_connect <address> <slot> [password]\nConnect to the given Archipelago server with the given slot and password.");
         return Plugin_Handled;
     }
-    char addr[ADDRESS_LENGTH];
+    
+    char addr[ADDRESS_LENGTH]; // MAYBE DELETE THIS? IUNNO
     GetCmdArg(1, addr, ADDRESS_LENGTH); // get the first argument as the server address
     Format(address, ADDRESS_LENGTH, "ws://%s", addr);
     GetCmdArg(2, slot, SLOT_LENGTH); 
@@ -91,17 +95,18 @@ public Action:ap_connect(client, argc){
 }
 
 /**
- * Function to handle Connected S2C Packet. This packet is sent when the connection handshake is successful.
+ * A console command to send a message to the Archipelago chat.
+ * This enables the player to use Archipelago handled commands (i.e: !hint)
  */
-void ap_connsuccess(char[] command){
-    JSONObject cmdObj = JSON.Parse(command);
-
-    PrintToServer("You are win :D");
-}
-
-void ap_printjson(char[] command){
-    JSONObject cmdJSON = JSON.Parse(command);
-
+public Action:ap_say(client, argc){
+    if(argc < 1){
+        ReplyToCommand(client, "[AP] Usage: ap_say <message>\nSends a message in the archipelago chat.");
+        return Plugin_Handled;
+    }
+    char text[SAY_LENGTH];
+    GetCmdArgString(text, sizeof(text));
+    ap_c2s_say(text);
+    return Plugin_Handled;
 }
 
 /**
@@ -127,7 +132,7 @@ void onMessage(WebSocket ws, const JSON message, int wireSize)
         }
         JSONObject obj = value;
         char cmd[CMD_LENGTH];
-        obj.GetString("cmd", cmd, CMD_LENGTH); // get a value with the key "cmd" inside the json object
+        obj.GetString("cmd", cmd, sizeof(cmd)); // get a value with the key "cmd" inside the json object
         handle_cmd(cmd, obj);
         delete value;
     }
@@ -169,8 +174,16 @@ void onError(WebSocket ws, const char[] errMsg)
 }
 
 /**
+ * #########################################
+ * #                                       #
+ * #            SENDING PACKETS            #
+ * #                                       #
+ * #########################################
+ */
+
+/**
  * Sends a Connect Packet to Archipelago
- * Archipelago expects clients to send a "Connect" command packet after they receive 
+ * Archipelago expects clients to send a "Connect" command packet after they receive RoomInfo
  * +----------------+------------------------------------------------------------------+
  * | Key            | Value                                                            |
  * +----------------+------------------------------------------------------------------+
@@ -195,20 +208,58 @@ void ap_c2s_connect(){
     command.SetString("game", "Touhou Eiyashou ~ Imperishable Night");
     command.SetInt("items_handling", 0b000);
     command.SetBool("slot_data", false);
+
+    // building the tags JSON array
     JSONArray tags = new JSONArray();
     tags.PushString("AP");
-    command.Set("tags", tags);
+
+    // building the version JSON object
     JSONObject version = new JSONObject();
     version.SetString("class", "Version");
     version.SetInt("major", 0);
     version.SetInt("minor", 6);
     version.SetInt("build", 7);
+
+    // adding tags and version to command
+    command.Set("tags", tags);
     command.Set("version", version);
+
     char uuid[36];
-    get_or_create_uuid(uuid);
+    get_or_create_uuid(uuid); // if no UUID is cached, create a new one
     command.SetString("uuid",uuid);
+    packet.Push(command); // add all the information to the packet
+    g_apws.WriteJSON(packet); // send it to the archipelago server
+    delete command;
+    delete packet;
+}
+
+/**
+ * Sends a Sync packet to the Archipelago Server. This prompts the server to send back a ReceivedItems Packet.
+ * No argument (other than the command itself) is necessary.
+ */
+void ap_c2s_sync(){
+    JSONArray packet = new JSONArray();
+    JSONObject command = new JSONObject(); 
+    command.SetString("cmd", "Sync");
     packet.Push(command);
     g_apws.WriteJSON(packet);
+    delete command;
+    delete packet;
+}
+
+/**
+ * Sends a chat message.
+ * @param text the text you want to send
+ */
+void ap_c2s_say(char[] text){
+    JSONArray packet = new JSONArray();
+    JSONObject command = new JSONObject();
+    command.SetString("cmd", "Say");
+    command.SetString("text", text);
+    packet.Push(command);
+    g_apws.WriteJSON(packet);
+    delete command;
+    delete packet;
 }
 
 /**
@@ -233,8 +284,18 @@ void get_or_create_uuid(char[] buffer){
 }
 
 /**
- * Function to handle the RoomInfo S2C Packet.
- * Check: https://github.com/ArchipelagoMW/Archipelago/blob/main/docs/network%20protocol.md#server---client
+ * #########################################
+ * #                                       #
+ * #           RECEIVING PACKETS           #
+ * #                                       #
+ * #########################################
+ * 
+ * for the packets structure, check: https://github.com/ArchipelagoMW/Archipelago/blob/main/docs/network%20protocol.md#server---client
+ */
+
+
+/**
+ * Function to handle the RoomInfo S2C Packet. Sent when the websocket connects to the Archipelago server.
  */
 void ap_s2c_roominfo(char[] command){
     JSONObject cmdObj = JSON.Parse(command);
@@ -242,8 +303,10 @@ void ap_s2c_roominfo(char[] command){
     int major_version = version.GetInt("major");
     int minor_version = version.GetInt("minor");
     int build = version.GetInt("build");
-    PrintToServer("Connected to Archipelago server at %s [Version %i.%i.%i], authenticating...", address, major_version, minor_version, build);
+    PrintToServer("Connected to Archipelago server at %s [Version %d.%d.%d], authenticating...", address, major_version, minor_version, build);
     ap_c2s_connect();
+    delete cmdObj;
+    delete version;
 }
 
 /**
@@ -267,19 +330,138 @@ void ap_s2c_connrefused(char[] command){
         PrintToServer("Connection error: %s", value);
         delete value;
     }
+    delete cmdObj;
+    delete errorList;
     delete iter;
 }
 
 /**
- * Function to handle Connected S2C Packet. This packet is sent when the connection handshake is successful.
+ * Function to handle Connected S2C Packet. This packet is sent when the connection handshake is successful,
+ * meaning that the client was able to authenticate.
  */
 void ap_s2c_connsuccess(char[] command){
     JSONObject cmdObj = JSON.Parse(command);
+    int slot_id = cmdObj.GetInt("slot");
+    int team_id = cmdObj.GetInt("team");
+    JSONArray players = cmdObj.Get("players");
+    JSONArrIter iter = new JSONArrIter(players);
+    JSONObject player;
 
-    PrintToServer("You are win :D");
+    while((player = iter.Next)){
+        // - Team IDs are unique
+        // - slot IDs are unique for each team, 
+        // this means that team 1 can have a player with slot ID 1 and team 2 can also have a player with slot ID 1.
+        // e.g:
+        // TEAM 1
+        //    slot 1
+        //    slot 2
+        // TEAM 2
+        //    slot 1
+        //    slot 2
+        int current_team_id = player.GetInt("team");
+        int current_slot_id = player.GetInt("slot");
+        
+        // if the team id or the slot id don't match, respectively, "slot_id" and "team_id", this is not the right player, so continue iterating
+        if (current_team_id != team_id || current_slot_id != slot_id) {
+            continue;
+        }
+
+        char playerName[SLOT_LENGTH];
+        player.GetString("name", playerName, sizeof(playerName));
+        PrintToServer(
+            "Successfully connected as %s in team %d.\nYou have %d hint points available to use",
+            playerName,
+            current_team_id,
+            player.GetInt("hint_points")
+        );
+        break;
+    }
+    delete cmdObj;
+    delete players;
+    delete player;
+    delete iter;
 }
+
+/**
+ * Function to handle ReceivedItems S2C Packet. This packet is sent whenever a client receives an item.
+ */
+void ap_s2c_receiveditems(char[] command){
+    JSONObject cmdObj = JSON.Parse(command);
+    JSONArray itemList = cmdObj.Get("items");
+    JSONArrIter iter = new JSONArrIter(itemList);
+    JSONObject item;
+    while((item = iter.Next) != null){
+        int item_id = item.GetInt("item");
+        int item_location = item.GetInt("location");
+        int item_finder = item.GetInt("player");
+        int item_flags = item.GetInt("flags");
+         
+        // ServerCommand("give %s", item_array[item_id]); // Create an item array
+        delete item;
+    }
+    delete cmdObj;
+    delete itemList;
+    delete iter;
+}
+
+/**
+ * Function to handle InvalidPacket S2C Packet. This packet is sent when the server notices a problem with a packet
+ * that the client sent.
+ */
+void ap_s2c_invalidpacket(char[] command){
+    JSONObject cmdObj = JSON.Parse(command);
+    JSONObject problemType = cmdObj.Get("type");
+
+    // this ensures the "message" buffer has the right size, so it doesn't overflow
+    JSON messageJSON = cmdObj.Get("message");
+    int message_length = messageJSON.GetSerializedSize();
+    char[] message = new char[message_length];
+    messageJSON.GetString(message, message_length);
+    delete messageJSON;
+
+    // this ensures the "arguments" buffer has the right size, so it doesn't overflow
+    JSON argumentsJSON = problemType.Get("arguments");
+    int arguments_length = argumentsJSON.GetSerializedSize();
+    char[] arguments = new char[arguments_length];
+    argumentsJSON.GetString(arguments, arguments_length);
+    delete argumentsJSON;
+
+    char originalCmd[CMD_LENGTH];
+    cmdObj.GetString("original_cmd", originalCmd, sizeof(originalCmd));
+    
+    PrintToServer("Error: %s\n\tOriginal Cmd: %s\n\tInvalid Args: %s", message, originalCmd, arguments);
+    delete cmdObj;
+    delete problemType;
+}
+
+/**
+ * Function to handle PrintJSON packet.
+ * PrintJSON sends the client a bunch of things, but only the "data" argument needs to be read to create human-readable messages in the console.
+ */
 
 void ap_s2c_printjson(char[] command){
     JSONObject cmdJSON = JSON.Parse(command);
+    JSONArray messageParts = cmdJSON.Get("data"); //messageParts is an array of JSONMessagePart objects, each having a "text" field that we want to put together and print.
+    JSONArrIter iter = new JSONArrIter(messageParts);
+    JSONObject messagePart; 
 
+    int length = messageParts.GetSerializedSize();
+    
+    char[] message = new char[length]; // we make a buffer with the length of all of the message parts added together before sending
+    while((messagePart = iter.Next) != null){
+        // this ensures the "text" buffer has the right size, so it doesn't overflow
+        JSON messagePartTextJSON = messagePart.Get("text");
+        int messagePartLength = messagePartTextJSON.GetSerializedSize();
+        char[] messagePartText = new char[messagePartLength];
+        messagePartTextJSON.GetString(messagePartText, messagePartLength);
+        
+        StrCat(message, length, messagePartText); // we add the "text" field onto the message we are building
+        delete messagePartTextJSON;
+        delete messagePart;
+    }
+    PrintToChatAll(message);
+    PrintToServer(message);
+    delete cmdJSON;
+    delete iter;
+    delete messageParts;
 }
