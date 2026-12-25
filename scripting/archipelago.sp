@@ -1,12 +1,14 @@
 #include <sourcemod>
 #include <websocket>
-#define ADDRESS_LENGTH 80
+#define ADDRESS_LENGTH 80 // Max supported length for the server address (i.e: archipelago.gg:12345, 127.0.0.1:12345 etc)
 #define SLOT_LENGTH 16 // Maximum length for a Slot Name in archipelago
-#define PWD_LENGTH 16
-#define CMD_LENGTH 20 
+#define PWD_LENGTH 16 
+#define CMD_LENGTH 20 // Max supported length for an Archipelago command (i.e: RoomInfo, RoomUpdated, Connect etc.) 
 #define CMD_COUNT 12 // Amount of Commands that the Archipelago Server sends to the client <https://github.com/ArchipelagoMW/Archipelago/blob/main/docs/network%20protocol.md#server---client>
 #define KEY_LENGTH 20
-#define SAY_LENGTH 120
+#define SAY_LENGTH 240 // Max supported length for an "ap_say" command
+#define MAX_DIR_SIZE 16 // Max name length for one directory (used in get_or_create_uuid)
+#define MAX_MAP_LENGTH 10
 
 #pragma semicolon 1
 #pragma dynamic 1048576
@@ -22,6 +24,7 @@ public Plugin myinfo = // Plugin Metadata
 
 StringMap command_map; // A map that correlates an archipelago S2C packet name to an index in the ap_s2c_callback array.
 Function ap_s2c_callback[CMD_COUNT]; // An array that defines a function for each S2C packet that the Archipelago server sends
+char prevmap[MAX_MAP_LENGTH];
 
 
 public void OnPluginStart(){
@@ -56,6 +59,23 @@ public void OnPluginStart(){
     ap_s2c_callback[9]  = ap_s2c_invalidpacket;
     // ap_s2c_callback[10] = ap_retrieved;
     // ap_s2c_callback[11] = ap_setreply;
+
+    char data_dir[PLATFORM_MAX_PATH];
+    char ap_dir[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, data_dir, PLATFORM_MAX_PATH, "data");
+    BuildPath(Path_SM, ap_dir, PLATFORM_MAX_PATH, "data/archipelago");
+    CreateDirectory(data_dir, 511);
+    CreateDirectory(ap_dir, 511);
+    GetCurrentMap(prevmap, MAX_MAP_LENGTH);
+}
+
+public void OnMapStart(){
+    char newmap[MAX_MAP_LENGTH];
+    GetCurrentMap(newmap, MAX_MAP_LENGTH);
+    if((strcmp(prevmap, "bm_c1a1e") == 0) && (strcmp(newmap, "bm_c1a2a") == 0)){
+        PrintToServer("Finished chapter 2");
+    }
+    strcopy(prevmap, MAX_MAP_LENGTH, newmap);
 }
 
 WebSocket g_apws; // Websocket to connect to the Archipelago Server
@@ -77,10 +97,9 @@ public Action:ap_connect(client, argc){
         return Plugin_Handled;
     }
     
-    char addr[ADDRESS_LENGTH]; // MAYBE DELETE THIS? IUNNO
-    GetCmdArg(1, addr, ADDRESS_LENGTH); // get the first argument as the server address
-    Format(address, ADDRESS_LENGTH, "ws://%s", addr);
-    GetCmdArg(2, slot, SLOT_LENGTH); 
+    GetCmdArg(1, address, ADDRESS_LENGTH); // get the first argument as the server address
+    Format(address, ADDRESS_LENGTH, "ws://%s", address); // prepend "ws://" to the server address
+    GetCmdArg(2, slot, SLOT_LENGTH); // get the second argument as the slot name
     if(argc >= 3){ // if there are 3 arguments, get the third one as the room password
         GetCmdArg(3, pwd, PWD_LENGTH);
     }
@@ -91,6 +110,10 @@ public Action:ap_connect(client, argc){
     g_apws.SetCloseCallback(onClose);
     g_apws.SetErrorCallback(onError);
     g_apws.Connect();
+
+    // Create UUID cache directory
+
+
     return Plugin_Handled;
 }
 
@@ -205,7 +228,7 @@ void ap_c2s_connect(){
     command.SetString("cmd", "Connect");
     command.SetString("name", slot);
     command.SetString("password", pwd);
-    command.SetString("game", "Touhou Eiyashou ~ Imperishable Night");
+    command.SetString("game", "Black Mesa");
     command.SetInt("items_handling", 0b000);
     command.SetBool("slot_data", false);
 
@@ -248,6 +271,24 @@ void ap_c2s_sync(){
 }
 
 /**
+ * Sends a LocationChecks packet to the Archipelago server.
+ * The LocationChecks packet supports lists, but we'll just send checks one at a time for simplicity.
+ */
+void ap_c2s_locationchecks(int location_id){
+    JSONArray packet = new JSONArray();
+    JSONObject command = new JSONObject(); 
+    command.SetString("cmd", "LocationChecks");
+    JSONArray locations = new JSONArray();
+    locations.PushInt(location_id);
+    command.Set("locations", locations);
+    packet.Push(command);
+    g_apws.WriteJSON(packet);
+    delete locations;
+    delete command;
+    delete packet;
+}
+
+/**
  * Sends a chat message.
  * @param text the text you want to send
  */
@@ -270,17 +311,29 @@ void ap_c2s_say(char[] text){
  * will return a cached UUID value.
  */
 void get_or_create_uuid(char[] buffer){
-    Format(
-        buffer,
-        36, // Length of the UUID string
-        "%08x-%04x-%04x-%04x-%04x%08x",
-        GetURandomInt(),
-        GetURandomInt(),
-        GetURandomInt(),
-        GetURandomInt(),
-        GetURandomInt(),
-        GetURandomInt()
-    );
+    char UUIDFilePath[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, UUIDFilePath, PLATFORM_MAX_PATH, "data/archipelago/uuid.txt");
+    if (!FileExists(UUIDFilePath)){
+        File fileHandle = OpenFile(UUIDFilePath, "w");
+        Format(
+            buffer,
+            36, // Length of the UUID string
+            "%08x-%04x-%04x-%04x-%04x%08x",
+            GetURandomInt(),
+            GetURandomInt(),
+            GetURandomInt(),
+            GetURandomInt(),
+            GetURandomInt(),
+            GetURandomInt()
+        );
+        WriteFileString(fileHandle, buffer, true);
+        delete fileHandle;
+        return;
+    }
+
+    File fileHandle = OpenFile(UUIDFilePath, "r");
+    ReadFileString(fileHandle, buffer, 36);
+    delete fileHandle;
 }
 
 /**
@@ -438,7 +491,6 @@ void ap_s2c_invalidpacket(char[] command){
  * Function to handle PrintJSON packet.
  * PrintJSON sends the client a bunch of things, but only the "data" argument needs to be read to create human-readable messages in the console.
  */
-
 void ap_s2c_printjson(char[] command){
     JSONObject cmdJSON = JSON.Parse(command);
     JSONArray messageParts = cmdJSON.Get("data"); //messageParts is an array of JSONMessagePart objects, each having a "text" field that we want to put together and print.
@@ -459,9 +511,36 @@ void ap_s2c_printjson(char[] command){
         delete messagePartTextJSON;
         delete messagePart;
     }
-    PrintToChatAll(message);
-    PrintToServer(message);
+    split_chat_message(message);
     delete cmdJSON;
     delete iter;
     delete messageParts;
+}
+
+/**
+ * Chat messages in Black Mesa cannot exceed 255 (SAY_LENGTH) bytes.
+ */
+void split_chat_message(char[] message){
+    int messageParts = ReplaceString(message, strlen(message), "\n", "\n") + 1;
+    PrintToServer("MessageParts: %i", messageParts);
+    char[][] buffer = new char[messageParts][SAY_LENGTH];
+    ExplodeString(message, "\n", buffer, messageParts, SAY_LENGTH, true);
+    char[][] tmpMessage = new char[messageParts][SAY_LENGTH];
+    int splits = 0;
+    for (int i = 0; i < messageParts; i++) {
+        PrintToServer("Split %i length: %i, Buffer %i length: %i", splits, strlen(tmpMessage[splits]), i, strlen(buffer[i]));
+        if (strlen(tmpMessage[splits]) + strlen(buffer[i]) + 1 > SAY_LENGTH){
+            splits += 1;
+        }
+        if (i > 0){
+            StrCat(tmpMessage[splits], SAY_LENGTH, "\n");
+        }
+        StrCat(tmpMessage[splits], SAY_LENGTH, buffer[i]);
+    }
+    PrintToServer("Splits: %i", splits);
+    for(int i = 0; i <= splits; i++){
+        PrintToServer("Split %i length: %i", i, strlen(tmpMessage[i]));
+        PrintToChatAll("%s", tmpMessage[i]);
+        PrintToServer("%s", tmpMessage[i]);
+    }
 }
