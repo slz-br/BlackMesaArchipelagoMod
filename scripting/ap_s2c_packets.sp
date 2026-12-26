@@ -16,6 +16,19 @@
  */
 
 /**
+ * Function to add Commands to the AP Comamnd Stringmap
+ * @param command The name of the command as Archipelago sends it in the "cmd" field
+ * @param callback Function callback to associate with the Archipelago command
+ */
+void RegisterAPCommand(char[] command, Function callback){
+    static int idx = 0;
+    apS2CCallback[idx] = callback;
+    commandMap.SetValue(command, idx);
+    idx++
+}
+
+
+/**
  * Function to handle the RoomInfo S2C Packet. Sent when the websocket connects to the Archipelago server.
  */
 void Ap_S2C_RoomInfo(char[] command){

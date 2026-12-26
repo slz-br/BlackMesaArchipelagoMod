@@ -28,33 +28,38 @@ public void OnPluginStart(){
     RegConsoleCmd("ap_say", APSay);
     commandMap = new StringMap();
 
-    // Mapping the Command names to indices in ap_s2c_callback
-    commandMap.SetValue("RoomInfo"         , 0);
-    commandMap.SetValue("ConnectionRefused", 1);
-    commandMap.SetValue("Connected"        , 2);
-    // command_map.SetValue("ReceivedItems"    , 3);
-    // command_map.SetValue("LocationInfo"     , 4);
-    // command_map.SetValue("RoomUpdates"      , 5);
-    commandMap.SetValue("PrintJSON"        , 6);
-    // command_map.SetValue("DataPackage"      , 7);
-    // command_map.SetValue("Bounced"          , 8);
-    commandMap.SetValue("InvalidPacket"    , 9);
-    // command_map.SetValue("Retrieved"        , 10);
-    // command_map.SetValue("SetReply"         , 11);
+    // // Mapping the Command names to indices in ap_s2c_callback
+    // commandMap.SetValue("RoomInfo"         , 0);
+    // commandMap.SetValue("ConnectionRefused", 1);
+    // commandMap.SetValue("Connected"        , 2);
+    // // command_map.SetValue("ReceivedItems"    , 3);
+    // // command_map.SetValue("LocationInfo"     , 4);
+    // // command_map.SetValue("RoomUpdates"      , 5);
+    // commandMap.SetValue("PrintJSON"        , 6);
+    // // command_map.SetValue("DataPackage"      , 7);
+    // // command_map.SetValue("Bounced"          , 8);
+    // commandMap.SetValue("InvalidPacket"    , 9);
+    // // command_map.SetValue("Retrieved"        , 10);
+    // // command_map.SetValue("SetReply"         , 11);
 
-    // defining a function for each index
-    apS2CCallback[0]  = Ap_S2C_RoomInfo;
-    apS2CCallback[1]  = Ap_S2C_ConnRefused;
-    apS2CCallback[2]  = Ap_S2C_ConnSuccess;
-    // ap_s2c_callback[3]  = ap_receiveditems;
-    // ap_s2c_callback[4]  = ap_locationinfo;
-    // ap_s2c_callback[5]  = ap_roomupdates;
-    apS2CCallback[6]  = Ap_S2C_PrintJSON;
-    // ap_s2c_callback[7]  = ap_datapackage;
-    // ap_s2c_callback[8]  = ap_bounced;
-    apS2CCallback[9]  = Ap_S2C_InvalidPacket;
-    // ap_s2c_callback[10] = ap_retrieved;
-    // ap_s2c_callback[11] = ap_setreply;
+    // // defining a function for each index
+    // apS2CCallback[0]  = Ap_S2C_RoomInfo;
+    // apS2CCallback[1]  = Ap_S2C_ConnRefused;
+    // apS2CCallback[2]  = Ap_S2C_ConnSuccess;
+    // // ap_s2c_callback[3]  = ap_receiveditems;
+    // // ap_s2c_callback[4]  = ap_locationinfo;
+    // // ap_s2c_callback[5]  = ap_roomupdates;
+    // apS2CCallback[6]  = Ap_S2C_PrintJSON;
+    // // ap_s2c_callback[7]  = ap_datapackage;
+    // // ap_s2c_callback[8]  = ap_bounced;
+    // apS2CCallback[9]  = Ap_S2C_InvalidPacket;
+    // // ap_s2c_callback[10] = ap_retrieved;
+    // // ap_s2c_callback[11] = ap_setreply;
+    RegisterAPCommand("RoomInfo", Ap_S2C_RoomInfo);
+    RegisterAPCommand("ConnectionRefused", Ap_S2C_ConnRefused);
+    RegisterAPCommand("Connected", Ap_S2C_ConnSuccess);
+    RegisterAPCommand("PrintJSON", Ap_S2C_PrintJSON);
+    RegisterAPCommand("InvalidPacket", Ap_S2C_InvalidPacket);
 
     char data_dir[PLATFORM_MAX_PATH];
     char ap_dir[PLATFORM_MAX_PATH];
@@ -62,16 +67,28 @@ public void OnPluginStart(){
     BuildPath(Path_SM, ap_dir, PLATFORM_MAX_PATH, "data/archipelago");
     CreateDirectory(data_dir, 511);
     CreateDirectory(ap_dir, 511);
-    GetCurrentMap(prevmap, MAX_MAP_LENGTH);
+    GetCurrentMap(prevMap, MAX_MAP_LENGTH);
 }
 
 public void OnMapStart(){
-    char newmap[MAX_MAP_LENGTH];
-    GetCurrentMap(newmap, MAX_MAP_LENGTH);
-    if((strcmp(prevmap, "bm_c1a1e") == 0) && (strcmp(newmap, "bm_c1a2a") == 0)){
-        PrintToServer("Finished chapter 2");
+    char chapterConnectionsPath[PLATFORM_MAX_PATH];
+    BuildPath(Path_SM, chapterConnectionsPath, PLATFORM_MAX_PATH, "data/archipelago/chapter_connections.json");
+    JSONObject chapterConnections = JSON.Parse(chapterConnectionsPath, true);
+    char newMap[MAX_MAP_LENGTH];
+    GetCurrentMap(newMap, MAX_MAP_LENGTH);
+    JSONObject chapterConnection;
+    if(chapterConnections.HasKey(prevMap)){
+        chapterConnection = chapterConnections.Get(prevMap);
+        char requiredMap[MAX_MAP_LENGTH];
+        chapterConnection.GetString("nextmap", requiredMap, MAX_MAP_LENGTH);
+        if(strcmp(newMap, requiredMap) == 0){
+            int completedChapter = chapterConnection.GetInt("chapter");
+            PrintToServer("Completed chapter %i!", completedChapter);
+        }
     }
-    strcopy(prevmap, MAX_MAP_LENGTH, newmap);
+    delete chapterConnection;
+    delete chapterConnections;
+    strcopy(prevMap, MAX_MAP_LENGTH, newMap);
 }
 
 

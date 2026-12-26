@@ -17,7 +17,7 @@
 
 StringMap commandMap; // A map that correlates an archipelago S2C packet name to an index in the ap_s2c_callback array.
 Function apS2CCallback[CMD_COUNT]; // An array that defines a function for each S2C packet that the Archipelago server sends
-char prevmap[MAX_MAP_LENGTH];
+char prevMap[MAX_MAP_LENGTH];
 
 WebSocket g_apws; // Websocket to connect to the Archipelago Server
 char address[ADDRESS_LENGTH] = ""; // Server address for the websocket
