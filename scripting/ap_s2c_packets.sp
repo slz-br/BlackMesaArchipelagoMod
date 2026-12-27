@@ -16,7 +16,7 @@
  */
 
 /**
- * Function to add Commands to the AP Comamnd Stringmap
+ * Function to add Commands to the AP Command StringMap
  * @param command The name of the command as Archipelago sends it in the "cmd" field
  * @param callback Function callback to associate with the Archipelago command
  */
@@ -176,7 +176,7 @@ void Ap_S2C_InvalidPacket(char[] command){
  */
 void Ap_S2C_PrintJSON(char[] command){
     JSONObject cmdJSON = JSON.Parse(command);
-    JSONArray messageParts = cmdJSON.Get("data"); //messageParts is an array of JSONMessagePart objects, each having a "text" field that we want to put together and print.
+    JSONArray messageParts = cmdJSON.Get("data"); // messageParts is an array of JSONMessagePart objects, each having a "text" field that we want to put together and print.
     JSONArrIter iter = new JSONArrIter(messageParts);
     JSONObject messagePart; 
 
@@ -205,26 +205,29 @@ void Ap_S2C_PrintJSON(char[] command){
  * longer than 255 bytes, it'll split it into multiple chunks and print each chunk separately.
  */
 void SplitChatMessage(char[] message){
-    int messageParts = ReplaceString(message, strlen(message), "\n", "\n") + 1;
+    int messageParts = ReplaceString(message, strlen(message), "\n", "\n") + 1; // this is really dumb, but this was the most efficient way we found to get the amount of line breaks
     PrintToServer("MessageParts: %i", messageParts);
     char[][] buffer = new char[messageParts][SAY_LENGTH];
-    ExplodeString(message, "\n", buffer, messageParts, SAY_LENGTH, true);
+    ExplodeString(message, "\n", buffer, messageParts, SAY_LENGTH, true); // Create a substring for each "\n"
     char[][] tmpMessage = new char[messageParts][SAY_LENGTH];
     int splits = 0;
     for (int i = 0; i < messageParts; i++) {
-        PrintToServer("Split %i length: %i, Buffer %i length: %i", splits, strlen(tmpMessage[splits]), i, strlen(buffer[i]));
-        if (strlen(tmpMessage[splits]) + strlen(buffer[i]) + 1 > SAY_LENGTH){
+        PrintToServer("Split %i length: %i, Buffer %i length: %i", splits, strlen(tmpMessage[splits]), i, strlen(buffer[i])); // For debugging purposes only. Remove later.
+
+        // if adding the next substring in the buffer to tmpMessage exceeds "SAY_LENGTH", create a new split
+        // The "+ 1" is there because a linebreak ("\n") is also added at the end of each substring.
+        if ((strlen(tmpMessage[splits]) + strlen(buffer[i]) + 1) > SAY_LENGTH){ 
             splits += 1;
         }
         if (i > 0){
-            StrCat(tmpMessage[splits], SAY_LENGTH, "\n");
+            StrCat(tmpMessage[splits], SAY_LENGTH, "\n"); // add a line break
         }
-        StrCat(tmpMessage[splits], SAY_LENGTH, buffer[i]);
+        StrCat(tmpMessage[splits], SAY_LENGTH, buffer[i]); // concatenate the substring into tmpMessage
     }
     PrintToServer("Splits: %i", splits);
     for(int i = 0; i <= splits; i++){
-        PrintToServer("Split %i length: %i", i, strlen(tmpMessage[i]));
+        PrintToServer("Split %i length: %i", i, strlen(tmpMessage[i])); // For debugging purposes only. Remove later.
         PrintToChatAll("%s", tmpMessage[i]);
-        PrintToServer("%s", tmpMessage[i]);
+        PrintToServer("%s", tmpMessage[i]); // since Black Mesa doesn't really have a chat history and chat messages are ephemeral, messages are also printed to the console. 
     }
 }

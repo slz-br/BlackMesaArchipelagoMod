@@ -11,7 +11,7 @@
 #pragma semicolon 1
 #pragma dynamic 1048576
 
-public Plugin myinfo = // Plugin Metadata
+public Plugin blackMesaApPlugin = // Plugin Metadata
 {
 	name = "Black Mesa Archipelago",
 	author = "Ianthina, Slz",
@@ -19,9 +19,6 @@ public Plugin myinfo = // Plugin Metadata
 	version = SOURCEMOD_VERSION,
 	url = "https://github.com/slz-br/BlackMesaArchipelagoMod/"
 };
-
-
-
 
 public void OnPluginStart(){
     RegConsoleCmd("ap_connect", Ap_Connect);
@@ -61,37 +58,45 @@ public void OnPluginStart(){
     RegisterAPCommand("PrintJSON", Ap_S2C_PrintJSON);
     RegisterAPCommand("InvalidPacket", Ap_S2C_InvalidPacket);
 
+    // The "data/archipelago" path should already exist if the plugin was correctly installed, so this
+    // is more of a safety
     char data_dir[PLATFORM_MAX_PATH];
     char ap_dir[PLATFORM_MAX_PATH];
     BuildPath(Path_SM, data_dir, PLATFORM_MAX_PATH, "data");
     BuildPath(Path_SM, ap_dir, PLATFORM_MAX_PATH, "data/archipelago");
     CreateDirectory(data_dir, 511);
     CreateDirectory(ap_dir, 511);
+
     GetCurrentMap(prevMap, MAX_MAP_LENGTH);
 }
 
+/**
+ * Called whenever a player loads a new map.
+ * This function is used to determine the maps and chapters the player has finished.
+ */
 public void OnMapStart(){
     char chapterConnectionsPath[PLATFORM_MAX_PATH];
+    // chapter_connections.json is a file that associates the ending map of each chapter to the starting map of the next chapter.
+    // For instance: "bm_c1a1e" is the final map in "Unforeseen Consequences" and "bm_c1a2a" is the starting map of the 
+    // next chapter (Office Complex)
     BuildPath(Path_SM, chapterConnectionsPath, PLATFORM_MAX_PATH, "data/archipelago/chapter_connections.json");
     JSONObject chapterConnections = JSON.Parse(chapterConnectionsPath, true);
     char newMap[MAX_MAP_LENGTH];
     GetCurrentMap(newMap, MAX_MAP_LENGTH);
     JSONObject chapterConnection;
-    if(chapterConnections.HasKey(prevMap)){
+    if(chapterConnections.HasKey(prevMap)){ // Checks if the map is the last map of a chapter
         chapterConnection = chapterConnections.Get(prevMap);
         char requiredMap[MAX_MAP_LENGTH];
         chapterConnection.GetString("nextmap", requiredMap, MAX_MAP_LENGTH);
-        if(strcmp(newMap, requiredMap) == 0){
-            int completedChapter = chapterConnection.GetInt("chapter");
+        if(strcmp(newMap, requiredMap) != 0){ // if the previous map was the last map of a chapter, we can conclude that the player finished that chapter
+            int completedChapter = chapterConnection.GetInt("chapter"); // Get the chapter ID
             PrintToServer("Completed chapter %i!", completedChapter);
         }
     }
+    strcopy(prevMap, MAX_MAP_LENGTH, newMap);
     delete chapterConnection;
     delete chapterConnections;
-    strcopy(prevMap, MAX_MAP_LENGTH, newMap);
 }
-
-
 
 /**
  * A console command that open a websocket to the client to an Archipelago server.
@@ -114,7 +119,12 @@ public Action:Ap_Connect(client, argc){
         GetCmdArg(3, pwd, PWD_LENGTH);
     }
     PrintToServer("address: %s", address, ADDRESS_LENGTH);
+
+    // Configuring the websocket
     g_apws = new WebSocket(address, WebSocket_JSON);
+    g_apws.AutoReconnect = true;
+    g_apws.MinReconnectWait = WS_MIN_ATTEMPT_RECONNECT_TIME_MS;
+    g_apws.MaxReconnectWait = WS_MAX_ATTEMPT_RECONNECT_TIME_MS;
     g_apws.SetMessageCallback(OnMessage);
     g_apws.SetOpenCallback(OnOpen);
     g_apws.SetCloseCallback(OnClose);
@@ -126,10 +136,10 @@ public Action:Ap_Connect(client, argc){
 
 /**
  * A console command to send a message to the Archipelago chat.
- * This enables the player to use Archipelago handled commands (i.e: !hint)
+ * This enables the player to use Archipelago handled commands (i.e: !hint, !help etc.)
  */
 public Action:APSay(client, argc){
-    if(argc < 1){
+    if(argc < 1){ // The ap_say command needs at least 1 argument
         ReplyToCommand(client, "[AP] Usage: ap_say <message>\nSends a message in the archipelago chat.");
         return Plugin_Handled;
     }
@@ -200,5 +210,5 @@ void OnClose(WebSocket ws, int code, const char[] reason)
 
 void OnError(WebSocket ws, const char[] errMsg)
 {
-//   PrintToServer("onError: %s", errMsg);
+    PrintToServer("Unable to establish websocket connection\nError: %s", errMsg);
 }
