@@ -87,7 +87,7 @@ void Ap_C2S_Sync(){
  *  ]
  * }
  */
-void Ap_C2SLocationChecks(int locationId){
+void Ap_C2S_LocationChecks(int locationId){
     JSONArray packet = new JSONArray();
     JSONObject command = new JSONObject(); 
     command.SetString("cmd", "LocationChecks");
@@ -153,4 +153,23 @@ void GetOrCreateUUID(char[] buffer){
     File fileHandle = OpenFile(UUIDFilePath, "r");
     ReadFileString(fileHandle, buffer, 36);
     delete fileHandle;
+}
+
+/**
+ * Function to get the datapackage of a game.
+ * Used to find our own ID-name pairings so we don't have to keep those in both the AP world and the plugin.
+ */
+
+void Ap_C2S_GetDataPackage(char[] name){
+    JSONArray packet = new JSONArray();
+    JSONObject command = new JSONObject();
+    command.SetString("cmd", "Say");
+    JSONArray games = new JSONArray();
+    games.PushString(name);
+    command.Set("games", games);
+    packet.Push(command);
+    g_apws.WriteJSON(packet);
+    delete games;
+    delete command;
+    delete packet;
 }

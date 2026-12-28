@@ -115,6 +115,7 @@ void Ap_S2C_ConnSuccess(char[] command){
         );
         break;
     }
+    Ap_C2S_GetDataPackage("Black Mesa");
     delete cmdObj;
     delete players;
     delete player;
@@ -178,8 +179,8 @@ void Ap_S2C_InvalidPacket(char[] command){
  * PrintJSON sends the client a bunch of things, but only the "data" argument needs to be read to create human-readable messages in the console.
  */
 void Ap_S2C_PrintJSON(char[] command){
-    JSONObject cmdJSON = JSON.Parse(command);
-    JSONArray messageParts = cmdJSON.Get("data"); // messageParts is an array of JSONMessagePart objects, each having a "text" field that we want to put together and print.
+    JSONObject cmdObj = JSON.Parse(command);
+    JSONArray messageParts = cmdObj.Get("data"); // messageParts is an array of JSONMessagePart objects, each having a "text" field that we want to put together and print.
     JSONArrIter iter = new JSONArrIter(messageParts);
     JSONObject messagePart; 
 
@@ -198,7 +199,7 @@ void Ap_S2C_PrintJSON(char[] command){
         delete messagePart;
     }
     SplitChatMessage(message);
-    delete cmdJSON;
+    delete cmdObj;
     delete iter;
     delete messageParts;
 }
@@ -233,4 +234,21 @@ void SplitChatMessage(char[] message){
         PrintToChatAll("%s", tmpMessage[i]);
         PrintToServer("%s", tmpMessage[i]); // since Black Mesa doesn't really have a chat history and chat messages are ephemeral, messages are also printed to the console. 
     }
+}
+
+/**
+ * Function to handle the received datapackage from GetDataPackage
+ */
+
+void Ap_S2C_DataPackage(char[] command){
+    JSONObject cmdObj = JSON.Parse(command);
+    JSONObject data = cmdObj.Get("data");
+    JSONObject gameData = data.Get("games");
+    if(gameData.HasKey("Black Mesa")){
+        JSONObject blackMesaData = gameData.Get("Black Mesa");
+        itemNameToId = blackMesaData.Get("item_name_to_id");
+        locationNameToId = blackMesaData.Get("location_name_to_id");
+    }
+    delete data;
+    delete cmdObj;
 }

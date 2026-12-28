@@ -45,30 +45,29 @@ public void OnPluginStart(){
 }
 
 /**
+ * Called when a map is about to end.
+ * Caches the "prevmap" variable for comparisons in OnMapStart
+ */
+public void OnMapEnd(){
+    GetCurrentMap(prevMap, MAX_MAP_LENGTH);
+}
+
+/**
  * Called whenever a player loads a new map.
  * This function is used to determine the maps and chapters the player has finished.
  */
 public void OnMapStart(){
     char chapterConnectionsPath[PLATFORM_MAX_PATH];
-    // chapter_connections.json is a file that associates the ending map of each chapter to the starting map of the next chapter.
-    // For instance: "bm_c1a1e" is the final map in "Unforeseen Consequences" and "bm_c1a2a" is the starting map of the 
-    // next chapter (Office Complex)
-    BuildPath(Path_SM, chapterConnectionsPath, PLATFORM_MAX_PATH, "data/archipelago/chapter_connections.json");
-    JSONObject chapterConnections = JSON.Parse(chapterConnectionsPath, true);
+    // map_sequence.json has an array of all of the maps in order to check that you have gone from one map to the next for completion.
+    BuildPath(Path_SM, chapterConnectionsPath, PLATFORM_MAX_PATH, "data/archipelago/map_sequence.json");
+    JSONArray chapterConnections = JSON.Parse(chapterConnectionsPath, true);
     char newMap[MAX_MAP_LENGTH];
     GetCurrentMap(newMap, MAX_MAP_LENGTH);
-    JSONObject chapterConnection;
-    if(chapterConnections.HasKey(prevMap)){ // Checks if the map is the last map of a chapter
-        chapterConnection = chapterConnections.Get(prevMap);
-        char requiredMap[MAX_MAP_LENGTH];
-        chapterConnection.GetString("nextmap", requiredMap, MAX_MAP_LENGTH);
-        if(strcmp(newMap, requiredMap) != 0){ // if the previous map was the last map of a chapter, we can conclude that the player finished that chapter
-            int completedChapter = chapterConnection.GetInt("chapter"); // Get the chapter ID
-            PrintToServer("Completed chapter %i!", completedChapter);
-        }
+    if(chapterConnections.IndexOfString(newMap) == chapterConnections.IndexOfString(prevMap) + 1){
+        PrintToServer("Completed map %s!", prevMap);
+        int mapLocation = locationNameToId.GetInt(prevMap);
+        Ap_C2S_LocationChecks(mapLocation);
     }
-    strcopy(prevMap, MAX_MAP_LENGTH, newMap);
-    delete chapterConnection;
     delete chapterConnections;
 }
 

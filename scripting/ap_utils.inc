@@ -25,3 +25,6 @@ WebSocket g_apws; // Websocket to connect to the Archipelago Server
 char address[ADDRESS_LENGTH] = ""; // Server address for the websocket
 char slot[SLOT_LENGTH] = ""; // The Archipelago slot name
 char pwd[PWD_LENGTH] = ""; // Archipelago room password
+
+JSONObject locationNameToId;
+JSONObject itemNameToId;
