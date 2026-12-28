@@ -9,6 +9,7 @@
 #include <ap_c2s_packets.sp>
 
 #pragma semicolon 1
+#pragma newdecls required
 #pragma dynamic 1048576
 
 public Plugin blackMesaApPlugin = // Plugin Metadata
@@ -25,33 +26,6 @@ public void OnPluginStart(){
     RegConsoleCmd("ap_say", APSay);
     commandMap = new StringMap();
 
-    // // Mapping the Command names to indices in ap_s2c_callback
-    // commandMap.SetValue("RoomInfo"         , 0);
-    // commandMap.SetValue("ConnectionRefused", 1);
-    // commandMap.SetValue("Connected"        , 2);
-    // // command_map.SetValue("ReceivedItems"    , 3);
-    // // command_map.SetValue("LocationInfo"     , 4);
-    // // command_map.SetValue("RoomUpdates"      , 5);
-    // commandMap.SetValue("PrintJSON"        , 6);
-    // // command_map.SetValue("DataPackage"      , 7);
-    // // command_map.SetValue("Bounced"          , 8);
-    // commandMap.SetValue("InvalidPacket"    , 9);
-    // // command_map.SetValue("Retrieved"        , 10);
-    // // command_map.SetValue("SetReply"         , 11);
-
-    // // defining a function for each index
-    // apS2CCallback[0]  = Ap_S2C_RoomInfo;
-    // apS2CCallback[1]  = Ap_S2C_ConnRefused;
-    // apS2CCallback[2]  = Ap_S2C_ConnSuccess;
-    // // ap_s2c_callback[3]  = ap_receiveditems;
-    // // ap_s2c_callback[4]  = ap_locationinfo;
-    // // ap_s2c_callback[5]  = ap_roomupdates;
-    // apS2CCallback[6]  = Ap_S2C_PrintJSON;
-    // // ap_s2c_callback[7]  = ap_datapackage;
-    // // ap_s2c_callback[8]  = ap_bounced;
-    // apS2CCallback[9]  = Ap_S2C_InvalidPacket;
-    // // ap_s2c_callback[10] = ap_retrieved;
-    // // ap_s2c_callback[11] = ap_setreply;
     RegisterAPCommand("RoomInfo", Ap_S2C_RoomInfo);
     RegisterAPCommand("ConnectionRefused", Ap_S2C_ConnRefused);
     RegisterAPCommand("Connected", Ap_S2C_ConnSuccess);
@@ -104,7 +78,7 @@ public void OnMapStart(){
  * the 2nd argument is the slot name (mandatory)
  * the 3rd argument is the server password. It may be left empty if the server has no password (optional)
  */
-public Action:Ap_Connect(client, argc){
+public Action Ap_Connect(int client, int argc){
     // If the client provides less than 2 arguments, fail.
     // If the client provides more than 3 arguments, ignore the rest.
     if(argc < 2){
@@ -138,7 +112,7 @@ public Action:Ap_Connect(client, argc){
  * A console command to send a message to the Archipelago chat.
  * This enables the player to use Archipelago handled commands (i.e: !hint, !help etc.)
  */
-public Action:APSay(client, argc){
+public Action APSay(int client, int argc){
     if(argc < 1){ // The ap_say command needs at least 1 argument
         ReplyToCommand(client, "[AP] Usage: ap_say <message>\nSends a message in the archipelago chat.");
         return Plugin_Handled;

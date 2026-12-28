@@ -5,6 +5,9 @@
 #include <json>
 #include <ap_utils>
 
+#pragma semicolon 1
+#pragma newdecls required 
+
 /**
  * #########################################
  * #                                       #
@@ -24,7 +27,7 @@ void RegisterAPCommand(char[] command, Function callback){
     static int idx = 0;
     apS2CCallback[idx] = callback;
     commandMap.SetValue(command, idx);
-    idx++
+    idx++;
 }
 
 
@@ -62,7 +65,7 @@ void Ap_S2C_ConnRefused(char[] command){
     JSON value;
     while((value = iter.Next) != null){
         char error[ERROR_LENGTH];
-        value.GetString(error, ERROR_LENGTH)
+        value.GetString(error, ERROR_LENGTH);
         PrintToServer("Connection error: %s", error);
         delete value;
     }

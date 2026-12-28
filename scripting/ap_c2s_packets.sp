@@ -3,22 +3,23 @@
 #endif
 #define AP_C2S_PACKETS
 #include <ap_utils>
+
+#pragma semicolon 1
+#pragma newdecls required
+
 /**
  * Sends a Connect Packet to Archipelago
- * Archipelago expects clients to send a "Connect" command packet after they receive RoomInfo
- * +----------------+------------------------------------------------------------------+
- * | Key            | Value                                                            |
- * +----------------+------------------------------------------------------------------+
- * | cmd            | "Connect"                                                        |
- * | name           | The name of the slot                                             |
- * | password       | The password                                                     |
- * | game           | "Black Mesa"                                                     |
- * | uuid           | A unique identifier for the client                               |
- * | version        | An object containing the version numbers                         |
- * | items_handling | The way we tell archipelago we are handling ReceivedItem packets |
- * | tags           | A list of features we are supporting                             |
- * | slot_data      | Whether we want to receive slot_data in the response             |
- * +----------------+------------------------------------------------------------------+
+ * Archipelago expects clients to send a "Connect" command packet after they receive RoomInfo.
+ * 
+ * PACKET FORMAT:
+ *  {
+ *      "cmd": "Connect",
+ *      "name": "$slot",
+ *      "password": "$pwd",
+ *      "game": "Black Mesa"
+ *      "item_handling": "0b000",
+ *      "slot_data": false
+ *  }
  */
 void Ap_C2S_Connect(){
     JSONArray packet = new JSONArray();
@@ -58,6 +59,11 @@ void Ap_C2S_Connect(){
 /**
  * Sends a Sync packet to the Archipelago Server. This prompts the server to send back a ReceivedItems Packet.
  * No argument (other than the command itself) is necessary.
+ * 
+ * PACKET FORMAT:
+ * {
+ *   "cmd": "Sync"
+ * }
  */
 void Ap_C2S_Sync(){
     JSONArray packet = new JSONArray();
@@ -72,6 +78,14 @@ void Ap_C2S_Sync(){
 /**
  * Sends a LocationChecks packet to the Archipelago server.
  * The LocationChecks packet supports lists, but we'll just send checks one at a time for simplicity.
+ * 
+ * PACKET FORMAT:
+ * {
+ *  "cmd": "LocationChecks",
+ *  "locations": [
+ *      $locationId
+ *  ]
+ * }
  */
 void Ap_C2SLocationChecks(int locationId){
     JSONArray packet = new JSONArray();
@@ -90,6 +104,12 @@ void Ap_C2SLocationChecks(int locationId){
 /**
  * Sends a chat message.
  * @param text the text you want to send
+ * 
+ * PACKET FORMAT:
+ * {
+ *  "cmd": "Say",
+ *  "text": "$text"
+ * }
  */
 void Ap_C2S_Say(char[] text){
     JSONArray packet = new JSONArray();
